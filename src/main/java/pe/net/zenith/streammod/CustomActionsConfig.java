@@ -4,6 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.SpawnGroup;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -14,6 +18,7 @@ import java.nio.file.Path;
 import java.util.*;
 
 public class CustomActionsConfig {
+    // Null fields are omitted automatically so generated JSON stays clean and compact
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Path ACTIONS_PATH = FabricLoader.getInstance().getConfigDir().resolve("zenithstream_actions.json");
     private static final Type MAP_TYPE = new TypeToken<LinkedHashMap<String, ActionDef>>() {}.getType();
@@ -22,16 +27,17 @@ public class CustomActionsConfig {
     private static Map<String, ActionDef> LOOKUP_MAP = new LinkedHashMap<>();
 
     public static class ActionDef {
-        public List<String> aliases = new ArrayList<>();
-        public String subtitle = "Envio un regalo";
-        public String sound = "";
-        public float soundVolume = 1.0f;
-        public float soundPitch = 1.0f;
-        public String effect = "";
-        public int effectSeconds = 15;
-        public String effectLabel = "";
-        public String builtin = "";
-        public List<String> commands = new ArrayList<>();
+        public List<String> aliases;
+        public String subtitle;
+        public Integer defaultAmount;
+        public Boolean repeatByAmount;
+        public String sound;
+        public Float soundVolume;
+        public Float soundPitch;
+        public String effect;
+        public String effectLabel;
+        public String builtin;
+        public List<String> commands;
 
         public ActionDef() {}
 
@@ -46,6 +52,16 @@ public class CustomActionsConfig {
             return this;
         }
 
+        public ActionDef defaultAmount(int amount) {
+            this.defaultAmount = amount;
+            return this;
+        }
+
+        public ActionDef repeatByAmount(boolean repeat) {
+            this.repeatByAmount = repeat;
+            return this;
+        }
+
         public ActionDef sound(String id, float vol, float pitch) {
             this.sound = id;
             this.soundVolume = vol;
@@ -53,9 +69,8 @@ public class CustomActionsConfig {
             return this;
         }
 
-        public ActionDef effect(String id, int seconds, String label) {
+        public ActionDef effect(String id, String label) {
             this.effect = id;
-            this.effectSeconds = seconds;
             this.effectLabel = label;
             return this;
         }
@@ -77,7 +92,7 @@ public class CustomActionsConfig {
                 Map<String, ActionDef> loaded = GSON.fromJson(reader, MAP_TYPE);
                 if (loaded != null && !loaded.isEmpty()) {
                     rebuildMaps(loaded);
-                    ZenithStreamMod.LOGGER.info("Loaded {} actions ({} total keys/aliases) from zenithstream_actions.json",
+                    ZenithStreamMod.LOGGER.info("Loaded {} editable actions ({} keys/aliases) from zenithstream_actions.json",
                             PRIMARY_ACTIONS.size(), LOOKUP_MAP.size());
                     return;
                 }
@@ -85,9 +100,9 @@ public class CustomActionsConfig {
                 ZenithStreamMod.LOGGER.error("Failed to read zenithstream_actions.json", e);
             }
         }
-        rebuildMaps(createDefaultActions());
+        rebuildMaps(createDefaultVanillaActions());
         save();
-        ZenithStreamMod.LOGGER.info("Generated default zenithstream_actions.json with {} editable actions", PRIMARY_ACTIONS.size());
+        ZenithStreamMod.LOGGER.info("Generated default vanilla zenithstream_actions.json with {} editable actions", PRIMARY_ACTIONS.size());
     }
 
     private static void rebuildMaps(Map<String, ActionDef> source) {
@@ -97,13 +112,13 @@ public class CustomActionsConfig {
             if (entry.getKey() == null || entry.getValue() == null) continue;
             String key = entry.getKey().toLowerCase(Locale.ROOT).trim();
             ActionDef def = entry.getValue();
-            if (def.aliases == null) def.aliases = new ArrayList<>();
-            if (def.commands == null) def.commands = new ArrayList<>();
             primary.put(key, def);
             lookup.put(key, def);
-            for (String alias : def.aliases) {
-                if (alias != null && !alias.isBlank()) {
-                    lookup.put(alias.toLowerCase(Locale.ROOT).trim(), def);
+            if (def.aliases != null) {
+                for (String alias : def.aliases) {
+                    if (alias != null && !alias.isBlank()) {
+                        lookup.put(alias.toLowerCase(Locale.ROOT).trim(), def);
+                    }
                 }
             }
         }
@@ -111,256 +126,286 @@ public class CustomActionsConfig {
         LOOKUP_MAP = lookup;
     }
 
-    public static Map<String, ActionDef> createDefaultActions() {
+    public static Map<String, ActionDef> createDefaultVanillaActions() {
         Map<String, ActionDef> m = new LinkedHashMap<>();
 
-        // --- EVENTOS INTERACTIVOS DE STREAM ---
-        m.put("likes", ActionDef.create("Ha enviado likes")
-                .sound("minecraft:entity.experience_orb.pickup", 1.0f, 1.2f)
-                .commands("effect give %player% minecraft:regeneration 3 0"));
-
-        m.put("capibara", ActionDef.create("Envio un Capibara")
-                .commands("summon minecraft:piglin %x% %y% %z% {CustomName:'\"§6%donor%\"',CustomNameVisible:1b}"));
-
-        m.put("rosa", ActionDef.create("Envio Rosa")
-                .aliases("rosa_blanca", "rosa blanca")
-                .commands("give %player% minecraft:totem_of_undying 1"));
-
-        m.put("siguio", ActionDef.create("Siguio al Creador")
-                .aliases("follow")
-                .sound("minecraft:ui.toast.challenge_complete", 1.0f, 1.4f)
-                .commands("give %player% minecraft:golden_apple 1"));
-
-        m.put("compartio", ActionDef.create("Compartio el live")
-                .aliases("share")
-                .sound("minecraft:entity.player.levelup", 0.8f, 1.5f)
-                .commands("give %player% minecraft:oak_planks 16"));
-
-        m.put("super_fans", ActionDef.create("Se unio al super de Fans")
-                .aliases("superfans")
-                .sound("minecraft:ui.toast.challenge_complete", 1.0f, 1.0f)
+        // ======================================================================
+        // 1. EQUIPAR POR RAREZA (comandos completos editables)
+        // ======================================================================
+        m.put("equipar_cuero", ActionDef.create("Equipó Armadura de Cuero")
+                .aliases("equipar_leather")
+                .sound("minecraft:item.armor.equip_leather", 1.0f, 1.0f)
                 .commands(
-                        "give %player% minecraft:enchanted_golden_apple 2",
-                        "effect give %player% minecraft:speed 30 0"
+                        "item replace entity %player% armor.head with minecraft:leather_helmet{Enchantments:[{id:\"minecraft:protection\",lvl:1s},{id:\"minecraft:unbreaking\",lvl:1s}]}",
+                        "item replace entity %player% armor.chest with minecraft:leather_chestplate{Enchantments:[{id:\"minecraft:protection\",lvl:1s},{id:\"minecraft:unbreaking\",lvl:1s}]}",
+                        "item replace entity %player% armor.legs with minecraft:leather_leggings{Enchantments:[{id:\"minecraft:protection\",lvl:1s},{id:\"minecraft:unbreaking\",lvl:1s}]}",
+                        "item replace entity %player% armor.feet with minecraft:leather_boots{Enchantments:[{id:\"minecraft:protection\",lvl:1s},{id:\"minecraft:unbreaking\",lvl:1s}]}",
+                        "give %player% minecraft:wooden_sword{Enchantments:[{id:\"minecraft:sharpness\",lvl:1s}]} %amount%"
                 ));
 
-        m.put("sub", ActionDef.create("Acaba de Suscribirse")
-                .aliases("suscribirse")
-                .sound("minecraft:ui.toast.challenge_complete", 1.0f, 1.2f)
-                .builtin("equipo_avanzado"));
-
-        m.put("miembro", ActionDef.create("Se volvio Miembro")
-                .sound("minecraft:ui.toast.challenge_complete", 1.0f, 1.0f)
+        m.put("equipar_malla", ActionDef.create("Equipó Armadura de Malla")
+                .aliases("equipar_chainmail")
+                .sound("minecraft:item.armor.equip_chain", 1.0f, 1.0f)
                 .commands(
-                        "effect give %player% minecraft:resistance 60 1",
-                        "give %player% minecraft:enchanted_golden_apple 3"
+                        "item replace entity %player% armor.head with minecraft:chainmail_helmet{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "item replace entity %player% armor.chest with minecraft:chainmail_chestplate{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "item replace entity %player% armor.legs with minecraft:chainmail_leggings{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "item replace entity %player% armor.feet with minecraft:chainmail_boots{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "give %player% minecraft:stone_sword{Enchantments:[{id:\"minecraft:sharpness\",lvl:2s}]} %amount%"
                 ));
 
-        m.put("kicks", ActionDef.create("Envio Kicks")
-                .builtin("rayo_visual"));
+        m.put("equipar_hierro", ActionDef.create("Equipó Armadura de Hierro")
+                .aliases("equipar_iron")
+                .sound("minecraft:item.armor.equip_iron", 1.0f, 1.0f)
+                .commands(
+                        "item replace entity %player% armor.head with minecraft:iron_helmet{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "item replace entity %player% armor.chest with minecraft:iron_chestplate{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "item replace entity %player% armor.legs with minecraft:iron_leggings{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "item replace entity %player% armor.feet with minecraft:iron_boots{Enchantments:[{id:\"minecraft:protection\",lvl:2s},{id:\"minecraft:unbreaking\",lvl:2s}]}",
+                        "give %player% minecraft:iron_sword{Enchantments:[{id:\"minecraft:sharpness\",lvl:3s},{id:\"minecraft:unbreaking\",lvl:2s}]} %amount%",
+                        "give %player% minecraft:shield 1"
+                ));
 
-        m.put("bits", ActionDef.create("Envio Bits")
-                .sound("minecraft:entity.player.levelup", 1.0f, 1.0f)
-                .commands("give %player% minecraft:diamond 5"));
+        m.put("equipar_oro", ActionDef.create("Equipó Armadura de Oro")
+                .aliases("equipar_gold")
+                .sound("minecraft:item.armor.equip_gold", 1.0f, 1.0f)
+                .commands(
+                        "item replace entity %player% armor.head with minecraft:golden_helmet{Enchantments:[{id:\"minecraft:protection\",lvl:3s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "item replace entity %player% armor.chest with minecraft:golden_chestplate{Enchantments:[{id:\"minecraft:protection\",lvl:3s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "item replace entity %player% armor.legs with minecraft:golden_leggings{Enchantments:[{id:\"minecraft:protection\",lvl:3s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "item replace entity %player% armor.feet with minecraft:golden_boots{Enchantments:[{id:\"minecraft:protection\",lvl:3s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "give %player% minecraft:golden_sword{Enchantments:[{id:\"minecraft:sharpness\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s}]} %amount%",
+                        "give %player% minecraft:golden_apple 2"
+                ));
 
-        // --- RECURSOS Y EQUIPAMIENTO ---
-        m.put("tablones", ActionDef.create("Envio Tablones")
-                .commands("give %player% minecraft:oak_planks 64"));
+        m.put("equipar_diamante", ActionDef.create("Equipó Armadura de Diamante")
+                .aliases("equipar_diamond")
+                .sound("minecraft:item.armor.equip_diamond", 1.0f, 1.0f)
+                .commands(
+                        "item replace entity %player% armor.head with minecraft:diamond_helmet{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "item replace entity %player% armor.chest with minecraft:diamond_chestplate{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "item replace entity %player% armor.legs with minecraft:diamond_leggings{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "item replace entity %player% armor.feet with minecraft:diamond_boots{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s}]}",
+                        "give %player% minecraft:diamond_sword{Enchantments:[{id:\"minecraft:sharpness\",lvl:5s},{id:\"minecraft:unbreaking\",lvl:3s}]} %amount%",
+                        "give %player% minecraft:shield{Enchantments:[{id:\"minecraft:unbreaking\",lvl:3s}]} 1",
+                        "give %player% minecraft:cooked_beef 16"
+                ));
 
-        m.put("totems", ActionDef.create("Envio un Totem")
-                .commands("give %player% minecraft:totem_of_undying 1"));
+        m.put("equipar_netherita", ActionDef.create("Equipó Armadura de Netherita")
+                .aliases("equipar_netherite")
+                .sound("minecraft:item.armor.equip_netherite", 1.0f, 1.0f)
+                .commands(
+                        "item replace entity %player% armor.head with minecraft:netherite_helmet{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s},{id:\"minecraft:mending\",lvl:1s}]}",
+                        "item replace entity %player% armor.chest with minecraft:netherite_chestplate{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s},{id:\"minecraft:mending\",lvl:1s}]}",
+                        "item replace entity %player% armor.legs with minecraft:netherite_leggings{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s},{id:\"minecraft:mending\",lvl:1s}]}",
+                        "item replace entity %player% armor.feet with minecraft:netherite_boots{Enchantments:[{id:\"minecraft:protection\",lvl:4s},{id:\"minecraft:unbreaking\",lvl:3s},{id:\"minecraft:mending\",lvl:1s}]}",
+                        "give %player% minecraft:netherite_sword{Enchantments:[{id:\"minecraft:sharpness\",lvl:5s},{id:\"minecraft:unbreaking\",lvl:3s},{id:\"minecraft:mending\",lvl:1s}]} %amount%",
+                        "give %player% minecraft:bow{Enchantments:[{id:\"minecraft:power\",lvl:5s},{id:\"minecraft:infinity\",lvl:1s},{id:\"minecraft:unbreaking\",lvl:3s}]} 1",
+                        "give %player% minecraft:arrow 16",
+                        "give %player% minecraft:cooked_beef 20"
+                ));
 
-        m.put("inicio", ActionDef.create("Kit de Inicio (64 Totems)")
-                .commands("give %player% minecraft:totem_of_undying 64"));
+        // ======================================================================
+        // 2. EVENTOS TROLL (rayos, TNT, trampas, inventario y efectos de cliente)
+        // ======================================================================
+        m.put("troll_rayo", ActionDef.create("Envió Rayo x%amount%")
+                .defaultAmount(1)
+                .repeatByAmount(true)
+                .commands("execute at %player% run summon minecraft:lightning_bolt ~ ~ ~"));
 
-        m.put("manzanas", ActionDef.create("Envio Manzanas Doradas")
-                .commands("give %player% minecraft:enchanted_golden_apple 2"));
-
-        m.put("equipo", ActionDef.create("Envio Equipo de Diamante")
-                .aliases("eres_increible", "eres increíble")
-                .builtin("equipo"));
-
-        m.put("equipo_avanzado", ActionDef.create("Envio Equipo Avanzado")
-                .aliases("corazon_coreano", "corazón coreano")
-                .builtin("equipo_avanzado"));
-
-        // --- INVOCACIONES INDIVIDUALES ---
-        addMobAction(m, "invocar_zombie", "Invoco un Zombie", "minecraft:zombie", "zombie");
-        addMobAction(m, "invocar_piglin", "Invoco un Piglin", "minecraft:piglin", "piglin");
-        addMobAction(m, "invocar_esqueleto", "Invoco un Esqueleto", "minecraft:skeleton", "esqueleto", "skeleton");
-        addMobAction(m, "invocar_creeper", "Invoco un Creeper", "minecraft:creeper", "creeper");
-        addMobAction(m, "invocar_warden", "Invoco un Warden", "minecraft:warden", "warden");
-        addMobAction(m, "invocar_wither", "Invoco un Wither", "minecraft:wither", "wither");
-        addMobAction(m, "invocar_wither_esqueleto", "Invoco un Wither Esqueleto", "minecraft:wither_skeleton", "wither_esqueleto");
-        addMobAction(m, "invocar_aldeano", "Invoco un Aldeano", "minecraft:villager", "aldeano", "villager");
-        addMobAction(m, "invocar_oveja", "Invoco una Oveja", "minecraft:sheep", "oveja", "sheep");
-        addMobAction(m, "invocar_ahogado", "Invoco un Ahogado", "minecraft:drowned", "ahogado", "drowned");
-        addMobAction(m, "invocar_vindicador", "Invoco un Vindicador", "minecraft:vindicator", "vindicador", "vindicator");
-        addMobAction(m, "invocar_bruja", "Invoco una Bruja", "minecraft:witch", "bruja", "witch");
-        addMobAction(m, "invocar_piglin_bruto", "Invoco un Piglin Bruto", "minecraft:piglin_brute", "piglin_bruto");
-        addMobAction(m, "invocar_blaze", "Invoco un Blaze", "minecraft:blaze", "blaze");
-        addMobAction(m, "invocar_ghast", "Invoco un Ghast", "minecraft:ghast", "ghast");
-        addMobAction(m, "invocar_enderman", "Invoco un Enderman", "minecraft:enderman", "enderman");
-
-        m.put("invocar_creeper_cargado", ActionDef.create("Invoco un Creeper Cargado")
-                .aliases("creeper_cargado")
-                .commands("summon minecraft:creeper %x% %y% %z% {powered:1b,CustomName:'\"§b%donor%\"',CustomNameVisible:1b}"));
-
-        m.put("invocar_rayo", ActionDef.create("Envio un Rayo")
-                .aliases("rayo")
-                .commands("summon minecraft:lightning_bolt %x% %y% %z%"));
-
-        m.put("invocar_tormenta", ActionDef.create("Invoco una Tormenta")
-                .aliases("tormenta")
+        m.put("troll_tormenta", ActionDef.create("Invocó una Tormenta")
+                .defaultAmount(3)
+                .repeatByAmount(true)
                 .commands(
                         "weather thunder 300",
-                        "summon minecraft:lightning_bolt %x% %y% %z%"
+                        "execute at %player% run summon minecraft:lightning_bolt %rx% %y% %rz%"
                 ));
 
-        // --- CAOS Y TRAMPAS ---
-        m.put("tnt", ActionDef.create("Envio una TNT")
-                .aliases("pop")
+        m.put("troll_tnt", ActionDef.create("Envió TNT x%amount%")
+                .defaultAmount(1)
+                .repeatByAmount(true)
                 .sound("minecraft:entity.tnt.primed", 1.2f, 1.0f)
-                .commands("summon minecraft:tnt %x% %y% %z% {Fuse:45}"));
+                .commands("execute at %player% run summon minecraft:tnt ~ ~1 ~ {Fuse:45}"));
 
-        m.put("piso_tnt", ActionDef.create("Envio Piso de TNT")
-                .aliases("globos")
-                .builtin("piso_tnt"));
+        m.put("troll_piso_tnt", ActionDef.create("Envió Piso de TNT")
+                .defaultAmount(1)
+                .sound("minecraft:entity.tnt.primed", 1.2f, 0.9f)
+                .commands(
+                        "execute at %player% run fill ~-1 ~-1 ~-1 ~1 ~-1 ~1 minecraft:tnt replace",
+                        "execute at %player% run summon minecraft:tnt ~ ~1 ~ {Fuse:50}"
+                ));
 
-        m.put("jaula_tnt", ActionDef.create("Envio Jaula de TNT")
-                .aliases("corazon_con_las_manos", "corazón con las manos")
-                .builtin("jaula_tnt"));
+        m.put("troll_jaula_tnt", ActionDef.create("Envió Jaula de TNT")
+                .defaultAmount(1)
+                .sound("minecraft:entity.tnt.primed", 1.2f, 0.8f)
+                .commands(
+                        "execute at %player% run fill ~-2 ~-1 ~-2 ~2 ~3 ~2 minecraft:iron_bars hollow",
+                        "execute at %player% run fill ~-2 ~-1 ~-2 ~2 ~-1 ~2 minecraft:obsidian",
+                        "execute at %player% run fill ~-2 ~3 ~-2 ~2 ~3 ~2 minecraft:obsidian",
+                        "execute at %player% run summon minecraft:tnt ~ ~1 ~ {Fuse:60}",
+                        "execute at %player% run summon minecraft:tnt ~ ~1 ~ {Fuse:60}"
+                ));
 
-        m.put("caer_al_vacio", ActionDef.create("Te mando al Vacio")
-                .aliases("vacio")
-                .builtin("caer_al_vacio"));
+        m.put("troll_caer_al_vacio", ActionDef.create("Te mandó al Vacío")
+                .defaultAmount(1)
+                .sound("minecraft:entity.wither.break_block", 1.0f, 0.7f)
+                .commands("execute at %player% run fill ~-1 -64 ~-1 ~1 ~-1 ~1 minecraft:air"));
 
-        m.put("vaciar", ActionDef.create("Vacio tu inventario")
+        m.put("troll_vaciar_inventario", ActionDef.create("Vació tu inventario")
+                .aliases("troll_vaciar")
+                .defaultAmount(1)
+                .sound("minecraft:entity.item.break", 1.0f, 0.8f)
                 .commands("clear %player%"));
 
-        m.put("quitar_item_aleatorio", ActionDef.create("Te quito un item")
-                .aliases("quitar_item", "quitar_armadura_aleatoria")
+        m.put("troll_quitar_item_aleatorio", ActionDef.create("Te quitó un ítem aleatorio")
+                .defaultAmount(1)
+                .repeatByAmount(true)
                 .builtin("quitar_item_aleatorio"));
 
-        m.put("expulsar", ActionDef.create("Te lanzo por los aires")
-                .builtin("expulsar"));
+        m.put("troll_quitar_armadura_aleatoria", ActionDef.create("Te quitó una pieza de armadura")
+                .aliases("troll_quitar_pieza_armadura")
+                .defaultAmount(1)
+                .repeatByAmount(true)
+                .builtin("quitar_armadura_aleatoria"));
 
-        m.put("reinicio", ActionDef.create("Reinicio activado")
-                .aliases("reset", "reiniciar")
-                .builtin("reinicio"));
+        m.put("troll_fuego", ActionDef.create("Te prendió fuego")
+                .defaultAmount(1)
+                .sound("minecraft:item.flintandsteel.use", 1.0f, 1.0f)
+                .commands("execute at %player% run setblock ~ ~ ~ minecraft:fire keep"));
 
-        // --- INVASIONES MASIVAS ---
-        m.put("invasion_zombies", ActionDef.create("Invasion de Zombies")
-                .aliases("invasion", "collar_de_amistad", "collar de amistad")
-                .builtin("invasion_zombies"));
+        m.put("troll_ceguera", ActionDef.create("Ceguera (%amount%s)")
+                .defaultAmount(15)
+                .commands("effect give %player% minecraft:blindness %amount% 0"));
 
-        m.put("invasion_esqueletos", ActionDef.create("Invasion de Esqueletos")
-                .aliases("perfume")
-                .builtin("invasion_esqueletos"));
+        m.put("troll_levitacion", ActionDef.create("Levitación (%amount%s)")
+                .defaultAmount(10)
+                .commands("effect give %player% minecraft:levitation %amount% 1"));
 
-        m.put("invasion_piglins", ActionDef.create("Invasion de Piglins")
-                .builtin("invasion_piglins"));
+        m.put("troll_veneno", ActionDef.create("Veneno (%amount%s)")
+                .defaultAmount(15)
+                .commands("effect give %player% minecraft:poison %amount% 1"));
 
-        m.put("invasion_ghast", ActionDef.create("Invasion de Ghasts")
-                .aliases("corazones")
-                .builtin("invasion_ghast"));
-
-        m.put("invasion_blaze", ActionDef.create("Invasion de Blazes")
-                .aliases("gorra")
-                .builtin("invasion_blaze"));
-
-        m.put("invasion_warden", ActionDef.create("Invasion de Wardens")
-                .aliases("corgi")
-                .builtin("invasion_warden"));
-
-        // --- ALIADOS ---
-        m.put("npc_ayuda", ActionDef.create("Envio un Guardian Aliado")
-                .commands("summon minecraft:iron_golem %x% %y% %z% {CustomName:'\"§aGuardian de %donor%\"',CustomNameVisible:1b}"));
-
-        m.put("npc_ayudita", ActionDef.create("Envio un Golem de Nieve")
-                .aliases("quiereme", "quiéreme")
-                .commands(
-                        "summon minecraft:snow_golem %x% %y% %z% {CustomName:'\"§bAyudante de %donor%\"',CustomNameVisible:1b}",
-                        "summon minecraft:snow_golem %x% %y% %z% {CustomName:'\"§bAyudante de %donor%\"',CustomNameVisible:1b}"
-                ));
-
-        // --- EFECTOS EXCLUSIVOS DE CLIENTE (MOD) ---
-        m.put("controles_invertidos", ActionDef.create("¡Controles Invertidos (15s)!")
-                .aliases("invertir_controles", "troll_controles")
+        m.put("troll_controles_invertidos", ActionDef.create("¡Controles Invertidos (%amount%s)!")
+                .defaultAmount(15)
                 .sound("minecraft:entity.witch.celebrate", 1.0f, 0.8f)
-                .effect("INVERT_CONTROLS", 15, "Controles Invertidos"));
+                .effect("INVERT_CONTROLS", "Controles Invertidos"));
 
-        m.put("sin_salto", ActionDef.create("¡Sin Saltar (15s)!")
-                .aliases("no_saltar", "sin_saltar")
+        m.put("troll_sin_salto", ActionDef.create("¡Sin Saltar (%amount%s)!")
+                .defaultAmount(15)
                 .sound("minecraft:block.anvil.land", 0.8f, 0.7f)
-                .effect("NO_JUMP", 15, "Sin Salto"));
+                .effect("NO_JUMP", "Sin Salto"));
 
-        m.put("camara_invertida", ActionDef.create("¡Cámara Boca Abajo (15s)!")
-                .aliases("camara_al_reves", "boca_abajo")
+        m.put("troll_camara_invertida", ActionDef.create("¡Cámara Boca Abajo (%amount%s)!")
+                .defaultAmount(15)
                 .sound("minecraft:entity.enderman.teleport", 1.0f, 0.6f)
-                .effect("UPSIDE_DOWN", 15, "Cámara Invertida"));
+                .effect("UPSIDE_DOWN", "Cámara Invertida"));
 
-        m.put("temblor", ActionDef.create("¡TERREMOTO!")
-                .aliases("terremoto", "shake")
+        m.put("troll_temblor", ActionDef.create("¡Terremoto (%amount%s)!")
+                .defaultAmount(8)
                 .sound("minecraft:entity.generic.explode", 1.2f, 0.5f)
-                .effect("CAMERA_SHAKE", 8, "Terremoto"));
+                .effect("CAMERA_SHAKE", "Terremoto"));
 
-        m.put("congelar", ActionDef.create("¡Congelamiento Navideño (15s)!")
-                .aliases("escarcha", "hielo_navidad", "ventisca")
+        m.put("troll_congelar", ActionDef.create("¡Congelado (%amount%s)!")
+                .defaultAmount(15)
                 .sound("minecraft:block.powder_snow.place", 1.2f, 0.8f)
-                .effect("FROST_OVERLAY", 15, "Tormenta de Hielo")
-                .builtin("nieve")
-                .commands("effect give %player% minecraft:slowness 15 1"));
-
-        m.put("susto", ActionDef.create("¡BUUUU!")
-                .aliases("jumpscare")
-                .sound("minecraft:entity.elder_guardian.curse", 1.3f, 0.7f)
-                .effect("JUMPSCARE", 3, "¡SUSTO!"));
-
-        // --- ESPECIAL NAVIDAD Y MODS ---
-        m.put("lluvia_regalos", ActionDef.create("¡Lluvia Navideña de Regalos!")
-                .aliases("regalos_navidad", "navidad", "fuegos_artificiales")
-                .builtin("fuegos_navidad")
+                .effect("FROST_OVERLAY", "Congelado")
                 .commands(
-                        "give %player% minecraft:totem_of_undying 2",
-                        "give %player% minecraft:golden_apple 2",
-                        "give %player% minecraft:cookie 8"
+                        "effect give %player% minecraft:slowness %amount% 1",
+                        "execute at %player% run particle minecraft:snowflake ~ ~1.5 ~ 2 1.5 2 0.05 80"
                 ));
 
-        m.put("invocar_krampus", ActionDef.create("¡INVOCÓ A KRAMPUS!")
-                .aliases("krampus", "boss_navidad", "navidad_boss")
-                .sound("minecraft:entity.wither.spawn", 0.9f, 0.7f)
-                .effect("CAMERA_SHAKE", 3, "¡Krampus!")
-                .builtin("krampus"));
+        m.put("troll_susto", ActionDef.create("¡SUSTO!")
+                .defaultAmount(3)
+                .sound("minecraft:entity.elder_guardian.curse", 1.3f, 0.7f)
+                .effect("JUMPSCARE", "¡SUSTO!"));
 
-        m.put("invocar_rey_hielo", ActionDef.create("¡INVOCÓ AL REY DE HIELO!")
-                .aliases("snow_king", "rey_hielo", "frostmaw")
-                .sound("minecraft:entity.wither.spawn", 0.9f, 1.2f)
-                .effect("FROST_OVERLAY", 10, "Rey de Hielo")
-                .builtin("snow_king"));
+        // ======================================================================
+        // 3. INVOCAR TODAS LAS ENTIDADES VANILLA (invocar_<entidad>)
+        // ======================================================================
+        List<Identifier> vanillaEntities = getVanillaLivingEntities();
+        for (Identifier id : vanillaEntities) {
+            String path = id.getPath();
+            String pretty = formatName(path);
+            m.put("invocar_" + path, ActionDef.create("Invocó " + pretty + " x%amount%")
+                    .defaultAmount(1)
+                    .repeatByAmount(true)
+                    .commands("execute at %player% run summon minecraft:" + path + " %rx% %y% %rz% {CustomName:'\"§e%donor%\"',CustomNameVisible:1b}"));
+        }
+        // Special vanilla variant: Charged Creeper
+        m.put("invocar_creeper_cargado", ActionDef.create("Invocó Creeper Cargado x%amount%")
+                .defaultAmount(1)
+                .repeatByAmount(true)
+                .commands("execute at %player% run summon minecraft:creeper %rx% %y% %rz% {powered:1b,CustomName:'\"§b%donor%\"',CustomNameVisible:1b}"));
 
-        m.put("invocar_jengibre", ActionDef.create("¡Jefe Navideño Invocado!")
-                .aliases("gingerbread", "jengibre", "grinch")
-                .builtin("gingerbread"));
+        // ======================================================================
+        // 4. INVASIÓN DE TODAS LAS ENTIDADES VANILLA (invasion_<entidad>)
+        // ======================================================================
+        for (Identifier id : vanillaEntities) {
+            String path = id.getPath();
+            String pretty = formatName(path);
+            m.put("invasion_" + path, ActionDef.create("¡Invasión de " + pretty + " x%amount%!")
+                    .defaultAmount(10)
+                    .repeatByAmount(true)
+                    .commands("execute at %player% run summon minecraft:" + path + " %rx% %y% %rz% {CustomName:'\"§c%donor%\"',CustomNameVisible:1b}"));
+        }
+        m.put("invasion_creeper_cargado", ActionDef.create("¡Invasión de Creeper Cargado x%amount%!")
+                .defaultAmount(5)
+                .repeatByAmount(true)
+                .commands("execute at %player% run summon minecraft:creeper %rx% %y% %rz% {powered:1b,CustomName:'\"§b%donor%\"',CustomNameVisible:1b}"));
 
-        m.put("gigante", ActionDef.create("¡Modo Gigante (20s)!")
-                .builtin("gigante"));
-
-        m.put("enano", ActionDef.create("¡Modo Diminuto (20s)!")
-                .aliases("pequeno", "chiquito")
-                .builtin("enano"));
-
-        m.put("tamano_normal", ActionDef.create("Tamaño Normal")
-                .aliases("normal")
-                .builtin("tamano_normal"));
+        // ======================================================================
+        // 5. OTORGAR TODOS LOS MATERIALES / ÍTEMS VANILLA (otorgar_<material>)
+        // ======================================================================
+        List<Identifier> vanillaItems = new ArrayList<>();
+        for (Identifier id : Registries.ITEM.getIds()) {
+            if ("minecraft".equals(id.getNamespace()) && !"air".equals(id.getPath())) {
+                vanillaItems.add(id);
+            }
+        }
+        vanillaItems.sort(Comparator.comparing(Identifier::getPath));
+        for (Identifier id : vanillaItems) {
+            String path = id.getPath();
+            String pretty = formatName(path);
+            m.put("otorgar_" + path, ActionDef.create("Otorgó " + pretty + " x%amount%")
+                    .defaultAmount(1)
+                    .commands("give %player% minecraft:" + path + " %amount%"));
+        }
 
         return m;
     }
 
-    private static void addMobAction(Map<String, ActionDef> map, String key, String subtitle, String entityId, String... aliases) {
-        map.put(key, ActionDef.create(subtitle)
-                .aliases(aliases)
-                .commands("summon " + entityId + " %x% %y% %z% {CustomName:'\"§e%donor%\"',CustomNameVisible:1b}"));
+    private static List<Identifier> getVanillaLivingEntities() {
+        List<Identifier> list = new ArrayList<>();
+        for (Identifier id : Registries.ENTITY_TYPE.getIds()) {
+            if (!"minecraft".equals(id.getNamespace())) continue;
+            EntityType<?> type = Registries.ENTITY_TYPE.get(id);
+            if (type == EntityType.PLAYER) continue;
+            SpawnGroup group = type.getSpawnGroup();
+            boolean isLivingMisc = type == EntityType.IRON_GOLEM
+                    || type == EntityType.SNOW_GOLEM
+                    || type == EntityType.VILLAGER
+                    || type == EntityType.WANDERING_TRADER
+                    || type == EntityType.ENDER_DRAGON
+                    || type == EntityType.WITHER
+                    || type == EntityType.GIANT
+                    || type == EntityType.ILLUSIONER;
+            if (group != SpawnGroup.MISC || isLivingMisc) {
+                list.add(id);
+            }
+        }
+        list.sort(Comparator.comparing(Identifier::getPath));
+        return list;
+    }
+
+    private static String formatName(String path) {
+        String[] words = path.replace('_', ' ').split(" ");
+        StringBuilder sb = new StringBuilder();
+        for (String w : words) {
+            if (w.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+        }
+        return sb.toString();
     }
 
     public static void save() {
@@ -381,10 +426,6 @@ public class CustomActionsConfig {
 
     public static Set<String> getAllActionNames() {
         return Collections.unmodifiableSet(PRIMARY_ACTIONS.keySet());
-    }
-
-    public static Set<String> getAllLookupKeys() {
-        return Collections.unmodifiableSet(LOOKUP_MAP.keySet());
     }
 
     public static int size() {
