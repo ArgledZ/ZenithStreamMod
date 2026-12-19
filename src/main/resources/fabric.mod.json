@@ -7,7 +7,11 @@
 	"authors": [
 		"Zenith Network"
 	],
-	"contact": {},
+	"contact": {
+		"homepage": "https://github.com/ArgledZ/ZenithStreamMod",
+		"sources": "https://github.com/ArgledZ/ZenithStreamMod",
+		"issues": "https://github.com/ArgledZ/ZenithStreamMod/issues"
+	},
 	"license": "MIT",
 	"icon": "assets/zenithstream/icon.png",
 	"environment": "*",
