@@ -31,11 +31,31 @@ Built-in custom networking (`S2C`) enables visual and gameplay effects impossibl
 - **Smart Boss Spawning** (`krampus`, `snow_king`, `gingerbread`, or any `modid:entity_id`) — Spawns modded bosses when installed, or falls back to custom-equipped holiday bosses.
 - **Stream HUD** — Displays live totem count, donor toast banners, and active chaos timers. Toggle anytime on the client with `/zshud`.
 
-### 4. Built-in Stream Commands
+### 4. Built-in Stream Commands & Live Custom Actions (No Skript Required!)
 - `/ste <action> [player] [donor]`
 - `/sterandom <action> <donor>`
+- `/zsreload` — Live-reloads `config/zenithstream.json` and `config/zenithstream_actions.json` without restarting the server
+- `/zseffect <player> <effect> <seconds> [donor]` — Directly triggers any client effect (`INVERT_CONTROLS`, `NO_JUMP`, `UPSIDE_DOWN`, `CAMERA_SHAKE`, `FROST_OVERLAY`, `JUMPSCARE`)
 - `/quitar_item_aleatorio [player] [donor]`
 - Template commands: `/zs_likes`, `/zs_siguio` (`/zs_follow`), `/zs_compartio` (`/zs_share`), `/zs_superfans`, `/zs_sub`, `/zs_miembro`, `/zs_kicks`, `/zs_bits`, `/zs_regalo`, `/zs_regalo_capibara`, `/zs_regalo_rosa` (plus `*_random` variants).
+
+### 5. Editable Custom Actions (`config/zenithstream_actions.json`)
+Create new actions or override built-in actions anytime using standard Minecraft/mod commands and placeholders (`%player%`, `%donor%`, `%x%`, `%y%`, `%z%`, `%world%`), then run `/zsreload`:
+```json
+{
+  "ejemplo_navidad": {
+    "subtitle": "¡Regalo Navideño Custom!",
+    "effect": "FROST_OVERLAY",
+    "effectSeconds": 10,
+    "effectLabel": "Brisa Navideña",
+    "commands": [
+      "give %player% minecraft:totem_of_undying 2",
+      "give %player% minecraft:cookie 8",
+      "summon minecraft:snow_golem %x% %y% %z% {CustomName:'\"§b%donor%\"',CustomNameVisible:1b}"
+    ]
+  }
+}
+```
 
 ## Configuration (`config/zenithstream.json`)
 ```json

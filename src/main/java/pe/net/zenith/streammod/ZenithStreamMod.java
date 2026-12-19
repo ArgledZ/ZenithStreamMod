@@ -14,6 +14,7 @@ public class ZenithStreamMod implements ModInitializer {
     @Override
     public void onInitialize() {
         ZenithStreamConfig.load();
+        CustomActionsConfig.load();
         AutoTotemHandler.register();
         StreamCommands.register();
 

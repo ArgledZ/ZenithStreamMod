@@ -90,6 +90,13 @@ public class StreamEvents {
         String tipo = rawType.toLowerCase(Locale.ROOT).trim();
         String safeDonor = (donor == null || donor.isBlank()) ? "TikTok" : donor;
 
+        // Check user-editable config/zenithstream_actions.json first (allows creating or overriding any action!)
+        CustomActionsConfig.ActionDef custom = CustomActionsConfig.find(tipo);
+        if (custom != null) {
+            runCustomAction(custom, player, safeDonor);
+            return;
+        }
+
         switch (tipo) {
             // --- EVENTOS INTERACTIVOS ---
             case "likes" -> {
@@ -361,6 +368,39 @@ public class StreamEvents {
                     }
                 }
                 showDonorTitle(player, safeDonor, "Envio un regalo (" + rawType + ")");
+            }
+        }
+    }
+
+    private static void runCustomAction(CustomActionsConfig.ActionDef action, ServerPlayerEntity player, String donor) {
+        String sub = (action.subtitle != null && !action.subtitle.isBlank()) ? action.subtitle : "Envio un regalo";
+        showDonorTitle(player, donor, sub.replace("%donor%", donor).replace("%player%", player.getEntityName()));
+
+        if (action.effect != null && !action.effect.isBlank()) {
+            int ticks = Math.max(1, action.effectSeconds) * 20;
+            String label = (action.effectLabel != null && !action.effectLabel.isBlank()) ? action.effectLabel : action.effect;
+            StreamNetworking.sendClientEffect(player, action.effect.toUpperCase(Locale.ROOT).trim(), ticks, donor, label);
+        }
+
+        MinecraftServer server = player.getServer();
+        if (server != null && action.commands != null) {
+            String px = String.valueOf((int) Math.floor(player.getX()));
+            String py = String.valueOf((int) Math.floor(player.getY()));
+            String pz = String.valueOf((int) Math.floor(player.getZ()));
+            String worldName = player.getServerWorld().getRegistryKey().getValue().toString();
+            for (String rawCmd : action.commands) {
+                if (rawCmd == null || rawCmd.isBlank()) continue;
+                String cmd = rawCmd
+                        .replace("%player%", player.getEntityName())
+                        .replace("%donor%", donor)
+                        .replace("%x%", px)
+                        .replace("%y%", py)
+                        .replace("%z%", pz)
+                        .replace("%world%", worldName);
+                if (cmd.startsWith("/")) {
+                    cmd = cmd.substring(1);
+                }
+                server.getCommandManager().executeWithPrefix(server.getCommandSource().withSilent(), cmd);
             }
         }
     }

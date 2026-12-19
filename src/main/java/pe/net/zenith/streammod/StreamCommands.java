@@ -1,6 +1,7 @@
 package pe.net.zenith.streammod;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.command.argument.EntityArgumentType;
@@ -12,6 +13,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 
+import java.util.Locale;
 import java.util.function.Consumer;
 
 public class StreamCommands {
@@ -102,6 +104,41 @@ public class StreamCommands {
                                     );
                                     return 1;
                                 }))));
+
+        // /zsreload - Reloads config/zenithstream.json and config/zenithstream_actions.json live (like /sk reload)
+        dispatcher.register(CommandManager.literal("zsreload")
+                .requires(src -> src.hasPermissionLevel(2))
+                .executes(ctx -> {
+                    ZenithStreamConfig.load();
+                    CustomActionsConfig.load();
+                    ctx.getSource().sendFeedback(() -> Text.literal(
+                            "§a[ZenithStream] Configuración recargada (" + CustomActionsConfig.size() + " acciones personalizadas en zenithstream_actions.json)."
+                    ), true);
+                    return 1;
+                }));
+
+        // /zseffect <jugador> <efecto> <segundos> [donador]
+        dispatcher.register(CommandManager.literal("zseffect")
+                .requires(src -> src.hasPermissionLevel(2))
+                .then(CommandManager.argument("jugador", EntityArgumentType.player())
+                        .then(CommandManager.argument("efecto", StringArgumentType.word())
+                                .then(CommandManager.argument("segundos", IntegerArgumentType.integer(1, 300))
+                                        .executes(ctx -> {
+                                            ServerPlayerEntity p = EntityArgumentType.getPlayer(ctx, "jugador");
+                                            String eff = StringArgumentType.getString(ctx, "efecto").toUpperCase(Locale.ROOT);
+                                            int secs = IntegerArgumentType.getInteger(ctx, "segundos");
+                                            StreamNetworking.sendClientEffect(p, eff, secs * 20, "TikTok", eff);
+                                            return 1;
+                                        })
+                                        .then(CommandManager.argument("donador", StringArgumentType.greedyString())
+                                                .executes(ctx -> {
+                                                    ServerPlayerEntity p = EntityArgumentType.getPlayer(ctx, "jugador");
+                                                    String eff = StringArgumentType.getString(ctx, "efecto").toUpperCase(Locale.ROOT);
+                                                    int secs = IntegerArgumentType.getInteger(ctx, "segundos");
+                                                    String donor = StringArgumentType.getString(ctx, "donador");
+                                                    StreamNetworking.sendClientEffect(p, eff, secs * 20, donor, eff);
+                                                    return 1;
+                                                }))))));
 
         // /quitar_item_aleatorio [jugador] [donador]
         dispatcher.register(CommandManager.literal("quitar_item_aleatorio")
