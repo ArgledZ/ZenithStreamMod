@@ -1,0 +1,15 @@
+{
+	"required": true,
+	"package": "pe.net.zenith.streammod.mixin",
+	"compatibilityLevel": "JAVA_17",
+	"mixins": [
+		"ItemStackTotemMixin"
+	],
+	"client": [
+		"KeyboardInputMixin",
+		"GameRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

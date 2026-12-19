@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "zenithstream",
+	"version": "${version}",
+	"name": "ZenithStream",
+	"description": "Mod interactivo para Streamer vs Viewers con API compatible con ServerTap, Autototem, eventos navideños y efectos visuales en cliente.",
+	"authors": [
+		"Zenith Network"
+	],
+	"contact": {},
+	"license": "MIT",
+	"icon": "assets/zenithstream/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"pe.net.zenith.streammod.ZenithStreamMod"
+		],
+		"client": [
+			"pe.net.zenith.streammod.client.ZenithStreamClient"
+		]
+	},
+	"mixins": [
+		"zenithstream.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.20.1",
+		"java": ">=17",
+		"fabric-api": "*"
+	}
+}
