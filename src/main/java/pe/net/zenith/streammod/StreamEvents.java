@@ -85,301 +85,107 @@ public class StreamEvents {
         player.getServerWorld().playSound(null, player.getBlockPos(), sound, SoundCategory.PLAYERS, volume, pitch);
     }
 
+    public static void playSoundById(ServerPlayerEntity player, String soundId, float volume, float pitch) {
+        if (soundId == null || soundId.isBlank()) return;
+        Identifier id = Identifier.tryParse(soundId);
+        if (id == null) return;
+        Registries.SOUND_EVENT.getOrEmpty(id).ifPresent(ev -> playSound(player, ev, volume, pitch));
+    }
+
     public static void dispatch(String rawType, ServerPlayerEntity player, String donor) {
         if (player == null || !isAllowedWorld(player)) return;
         String tipo = rawType.toLowerCase(Locale.ROOT).trim();
         String safeDonor = (donor == null || donor.isBlank()) ? "TikTok" : donor;
 
-        // Check user-editable config/zenithstream_actions.json first (allows creating or overriding any action!)
-        CustomActionsConfig.ActionDef custom = CustomActionsConfig.find(tipo);
-        if (custom != null) {
-            runCustomAction(custom, player, safeDonor);
+        // 1. All actions live in config/zenithstream_actions.json (editable + /zsreload)
+        CustomActionsConfig.ActionDef action = CustomActionsConfig.find(tipo);
+        if (action != null) {
+            runActionDef(action, player, safeDonor);
             return;
         }
 
-        switch (tipo) {
-            // --- EVENTOS INTERACTIVOS ---
-            case "likes" -> {
-                showDonorTitle(player, safeDonor, "Ha enviado likes");
-                playSound(player, SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.2f);
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 60, 0));
-            }
-            case "capibara" -> {
-                showDonorTitle(player, safeDonor, "Envio un Capibara");
-                spawnMob(player, EntityType.PIGLIN, safeDonor, 1, false);
-            }
-            case "rosa", "rosa_blanca", "rosa blanca" -> {
-                showDonorTitle(player, safeDonor, "Envio Rosa");
-                giveTotem(player, safeDonor, 1);
-            }
-            case "siguio", "follow" -> {
-                showDonorTitle(player, safeDonor, "Siguio al Creador");
-                playSound(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.4f);
-                giveItem(player, new ItemStack(Items.GOLDEN_APPLE, 1));
-            }
-            case "compartio", "share" -> {
-                showDonorTitle(player, safeDonor, "Compartio el live");
-                playSound(player, SoundEvents.ENTITY_PLAYER_LEVELUP, 0.8f, 1.5f);
-                giveItem(player, new ItemStack(Items.OAK_PLANKS, 16));
-            }
-            case "super_fans", "superfans" -> {
-                showDonorTitle(player, safeDonor, "Se unio al super de Fans");
-                playSound(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
-                giveItem(player, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 2));
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 600, 0));
-            }
-            case "sub", "suscribirse" -> {
-                showDonorTitle(player, safeDonor, "Acaba de Suscribirse");
-                playSound(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.2f);
-                giveAdvancedGear(player, safeDonor);
-            }
-            case "miembro" -> {
-                showDonorTitle(player, safeDonor, "Se volvio Miembro");
-                playSound(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 1200, 1));
-                giveItem(player, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 3));
-            }
-            case "kicks" -> {
-                showDonorTitle(player, safeDonor, "Envio Kicks");
-                strikeLightning(player, true);
-            }
-            case "bits" -> {
-                showDonorTitle(player, safeDonor, "Envio Bits");
-                playSound(player, SoundEvents.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
-                giveItem(player, new ItemStack(Items.DIAMOND, 5));
-            }
-
-            // --- RECURSOS Y EQUIPAMIENTO ---
-            case "tablones" -> {
-                giveItem(player, new ItemStack(Items.OAK_PLANKS, 64));
-                showDonorTitle(player, safeDonor, "Envio Tablones");
-            }
-            case "totems" -> {
-                giveTotem(player, safeDonor, 1);
-                showDonorTitle(player, safeDonor, "Envio un Totem");
-            }
-            case "inicio" -> {
-                giveTotem(player, safeDonor, 64);
-                showDonorTitle(player, safeDonor, "Kit de Inicio (64 Totems)");
-            }
-            case "manzanas" -> {
-                giveItem(player, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 2));
-                showDonorTitle(player, safeDonor, "Envio Manzanas Doradas");
-            }
-            case "equipo", "eres_increible", "eres increíble" -> giveGear(player, safeDonor);
-            case "equipo_avanzado", "corazon_coreano", "corazón coreano" -> giveAdvancedGear(player, safeDonor);
-
-            // --- INVOCACIONES INDIVIDUALES ---
-            case "invocar_zombie", "zombie" -> spawnNamedEvent(player, EntityType.ZOMBIE, safeDonor, "Invoco un Zombie");
-            case "invocar_piglin", "piglin" -> spawnNamedEvent(player, EntityType.PIGLIN, safeDonor, "Invoco un Piglin");
-            case "invocar_esqueleto", "esqueleto", "skeleton" -> spawnNamedEvent(player, EntityType.SKELETON, safeDonor, "Invoco un Esqueleto");
-            case "invocar_creeper", "creeper" -> spawnNamedEvent(player, EntityType.CREEPER, safeDonor, "Invoco un Creeper");
-            case "invocar_warden", "warden" -> spawnNamedEvent(player, EntityType.WARDEN, safeDonor, "Invoco un Warden");
-            case "invocar_wither", "wither" -> spawnNamedEvent(player, EntityType.WITHER, safeDonor, "Invoco un Wither");
-            case "invocar_wither_esqueleto", "wither_esqueleto" -> spawnNamedEvent(player, EntityType.WITHER_SKELETON, safeDonor, "Invoco un Wither Esqueleto");
-            case "invocar_aldeano", "aldeano", "villager" -> spawnNamedEvent(player, EntityType.VILLAGER, safeDonor, "Invoco un Aldeano");
-            case "invocar_oveja", "oveja", "sheep" -> spawnNamedEvent(player, EntityType.SHEEP, safeDonor, "Invoco una Oveja");
-            case "invocar_ahogado", "ahogado", "drowned" -> spawnNamedEvent(player, EntityType.DROWNED, safeDonor, "Invoco un Ahogado");
-            case "invocar_vindicador", "vindicador", "vindicator" -> spawnNamedEvent(player, EntityType.VINDICATOR, safeDonor, "Invoco un Vindicador");
-            case "invocar_bruja", "bruja", "witch" -> spawnNamedEvent(player, EntityType.WITCH, safeDonor, "Invoco una Bruja");
-            case "invocar_piglin_bruto", "piglin_bruto" -> spawnNamedEvent(player, EntityType.PIGLIN_BRUTE, safeDonor, "Invoco un Piglin Bruto");
-            case "invocar_blaze", "blaze" -> spawnNamedEvent(player, EntityType.BLAZE, safeDonor, "Invoco un Blaze");
-            case "invocar_ghast", "ghast" -> spawnNamedEvent(player, EntityType.GHAST, safeDonor, "Invoco un Ghast");
-            case "invocar_creeper_cargado", "creeper_cargado" -> {
-                showDonorTitle(player, safeDonor, "Invoco un Creeper Cargado");
-                spawnMob(player, EntityType.CREEPER, safeDonor, 1, true);
-            }
-            case "invocar_enderman", "enderman" -> spawnNamedEvent(player, EntityType.ENDERMAN, safeDonor, "Invoco un Enderman");
-            case "invocar_rayo", "rayo" -> {
-                showDonorTitle(player, safeDonor, "Envio un Rayo");
-                strikeLightning(player, false);
-            }
-            case "invocar_tormenta", "tormenta" -> {
-                showDonorTitle(player, safeDonor, "Invoco una Tormenta");
-                player.getServerWorld().setWeather(0, 6000, true, true);
-                for (int i = 0; i < 3; i++) {
-                    strikeLightning(player, false);
-                }
-            }
-
-            // --- CAOS Y TRAMPAS ---
-            case "caer_al_vacio", "vacio" -> {
-                showDonorTitle(player, safeDonor, "Te mando al Vacio");
-                dropToVoid(player);
-            }
-            case "tnt", "pop" -> {
-                showDonorTitle(player, safeDonor, "Envio una TNT");
-                spawnTnt(player, 1, 45);
-            }
-            case "piso_tnt", "globos" -> {
-                showDonorTitle(player, safeDonor, "Envio Piso de TNT");
-                floorTnt(player);
-            }
-            case "jaula_tnt", "corazon_con_las_manos", "corazón con las manos" -> {
-                showDonorTitle(player, safeDonor, "Envio Jaula de TNT");
-                cageTnt(player);
-            }
-            case "vaciar" -> {
-                showDonorTitle(player, safeDonor, "Vacio tu inventario");
-                player.getInventory().clear();
-            }
-            case "quitar_item_aleatorio", "quitar_item", "quitar_armadura_aleatoria" -> removeRandomItem(player, safeDonor);
-            case "expulsar" -> {
-                showDonorTitle(player, safeDonor, "Te lanzo por los aires");
-                player.addVelocity(0, 2.2, 0);
-                player.velocityModified = true;
-                playSound(player, SoundEvents.ENTITY_ENDER_DRAGON_FLAP, 1.2f, 0.8f);
-            }
-            case "reinicio", "reset", "reiniciar" -> {
-                showDonorTitle(player, safeDonor, "Reinicio activado");
-                player.setHealth(player.getMaxHealth());
-                player.getHungerManager().setFoodLevel(20);
-                player.clearStatusEffects();
-            }
-
-            // --- INVASIONES MASIVAS ---
-            case "invasion", "invasion_zombies", "collar_de_amistad", "collar de amistad" -> {
-                showDonorTitle(player, safeDonor, "Invasion de Zombies");
-                spawnMob(player, EntityType.ZOMBIE, safeDonor, 10, false);
-            }
-            case "invasion_esqueletos", "perfume" -> {
-                showDonorTitle(player, safeDonor, "Invasion de Esqueletos");
-                spawnMob(player, EntityType.SKELETON, safeDonor, 10, false);
-            }
-            case "invasion_piglins" -> {
-                showDonorTitle(player, safeDonor, "Invasion de Piglins");
-                spawnMob(player, EntityType.PIGLIN, safeDonor, 8, false);
-            }
-            case "invasion_ghast", "corazones" -> {
-                showDonorTitle(player, safeDonor, "Invasion de Ghasts");
-                spawnMob(player, EntityType.GHAST, safeDonor, 4, false);
-            }
-            case "invasion_blaze", "gorra" -> {
-                showDonorTitle(player, safeDonor, "Invasion de Blazes");
-                spawnMob(player, EntityType.BLAZE, safeDonor, 6, false);
-            }
-            case "invasion_warden", "corgi" -> {
-                showDonorTitle(player, safeDonor, "Invasion de Wardens");
-                spawnMob(player, EntityType.WARDEN, safeDonor, 2, false);
-            }
-
-            // --- ALIADOS / AYUDA ---
-            case "npc_ayuda" -> {
-                showDonorTitle(player, safeDonor, "Envio un Guardian Aliado");
-                spawnMob(player, EntityType.IRON_GOLEM, "§aGuardian de " + safeDonor, 1, false);
-            }
-            case "npc_ayudita", "quiereme", "quiéreme" -> {
-                showDonorTitle(player, safeDonor, "Envio un Golem de Nieve");
-                spawnMob(player, EntityType.SNOW_GOLEM, "§bAyudante de " + safeDonor, 2, false);
-            }
-
-            // ==================================================================
-            //        NUEVOS EVENTOS EXCLUSIVOS DE MOD (CLIENTE + NAVIDAD)
-            // ==================================================================
-            case "controles_invertidos", "invertir_controles", "troll_controles" -> {
-                showDonorTitle(player, safeDonor, "¡Controles Invertidos (15s)!");
-                playSound(player, SoundEvents.ENTITY_WITCH_CELEBRATE, 1.0f, 0.8f);
-                StreamNetworking.sendClientEffect(player, "INVERT_CONTROLS", 15 * 20, safeDonor, "Controles Invertidos");
-            }
-            case "sin_salto", "no_saltar", "sin_saltar" -> {
-                showDonorTitle(player, safeDonor, "¡Sin Saltar (15s)!");
-                playSound(player, SoundEvents.BLOCK_ANVIL_LAND, 0.8f, 0.7f);
-                StreamNetworking.sendClientEffect(player, "NO_JUMP", 15 * 20, safeDonor, "Sin Salto");
-            }
-            case "camara_invertida", "camara_al_reves", "boca_abajo" -> {
-                showDonorTitle(player, safeDonor, "¡Cámara Boca Abajo (15s)!");
-                playSound(player, SoundEvents.ENTITY_ENDERMAN_TELEPORT, 1.0f, 0.6f);
-                StreamNetworking.sendClientEffect(player, "UPSIDE_DOWN", 15 * 20, safeDonor, "Cámara Invertida");
-            }
-            case "temblor", "terremoto", "shake" -> {
-                showDonorTitle(player, safeDonor, "¡TERREMOTO!");
-                playSound(player, SoundEvents.ENTITY_GENERIC_EXPLODE, 1.2f, 0.5f);
-                StreamNetworking.sendClientEffect(player, "CAMERA_SHAKE", 8 * 20, safeDonor, "Terremoto");
-            }
-            case "congelar", "escarcha", "hielo_navidad", "ventisca" -> {
-                showDonorTitle(player, safeDonor, "¡Congelamiento Navideño (15s)!");
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 15 * 20, 1));
-                playSound(player, SoundEvents.BLOCK_POWDER_SNOW_PLACE, 1.2f, 0.8f);
-                spawnSnowBurst(player, 80);
-                StreamNetworking.sendClientEffect(player, "FROST_OVERLAY", 15 * 20, safeDonor, "Tormenta de Hielo");
-            }
-            case "susto", "jumpscare" -> {
-                showDonorTitle(player, safeDonor, "¡BUUUU!");
-                playSound(player, SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE, 1.3f, 0.7f);
-                playSound(player, SoundEvents.ENTITY_WARDEN_ROAR, 1.0f, 1.1f);
-                StreamNetworking.sendClientEffect(player, "JUMPSCARE", 60, safeDonor, "¡SUSTO!");
-                StreamNetworking.sendClientEffect(player, "CAMERA_SHAKE", 50, safeDonor, "¡SUSTO!");
-            }
-            case "lluvia_regalos", "regalos_navidad", "navidad", "fuegos_artificiales" -> {
-                showDonorTitle(player, safeDonor, "¡Lluvia Navideña de Regalos!");
-                spawnChristmasFireworks(player, 4);
-                spawnSnowBurst(player, 100);
-                giveTotem(player, safeDonor, 2);
-                giveItem(player, new ItemStack(Items.GOLDEN_APPLE, 2));
-                giveItem(player, new ItemStack(Items.COOKIE, 8));
-            }
-            case "krampus", "boss_navidad", "navidad_boss" -> {
-                showDonorTitle(player, safeDonor, "¡INVOCÓ A KRAMPUS!");
-                playSound(player, SoundEvents.ENTITY_WITHER_SPAWN, 0.9f, 0.7f);
-                StreamNetworking.sendClientEffect(player, "CAMERA_SHAKE", 60, safeDonor, "¡Krampus!");
-                if (!trySpawnModdedEntity(player, safeDonor, "christmas_bosses:krampus", "krampus:krampus", "christmasstrange:krampus")) {
-                    spawnCustomChristmasBoss(player, "§4§l☠ KRAMPUS §7(" + safeDonor + ")", EntityType.WITHER_SKELETON, Items.NETHERITE_AXE);
-                }
-            }
-            case "snow_king", "rey_hielo", "frostmaw" -> {
-                showDonorTitle(player, safeDonor, "¡INVOCÓ AL REY DE HIELO!");
-                playSound(player, SoundEvents.ENTITY_WITHER_SPAWN, 0.9f, 1.2f);
-                spawnSnowBurst(player, 120);
-                StreamNetworking.sendClientEffect(player, "FROST_OVERLAY", 10 * 20, safeDonor, "Rey de Hielo");
-                if (!trySpawnModdedEntity(player, safeDonor, "christmas_bosses:snow_king", "mowziesmobs:frostmaw", "mutantmonsters:mutant_snow_golem")) {
-                    spawnCustomChristmasBoss(player, "§b§l❄ REY DE HIELO §7(" + safeDonor + ")", EntityType.STRAY, Items.DIAMOND_SWORD);
-                }
-            }
-            case "gingerbread", "jengibre", "grinch" -> {
-                showDonorTitle(player, safeDonor, "¡Jefe Navideño Invocado!");
-                spawnChristmasFireworks(player, 2);
-                if (!trySpawnModdedEntity(player, safeDonor, "christmas_bosses:gingerbread_giant", "christmas_bosses:jack_frost", "christmas_bosses:nutcracker_general")) {
-                    spawnCustomChristmasBoss(player, "§6§l☃ MONSTRUO NAVIDEÑO §7(" + safeDonor + ")", EntityType.RAVAGER, Items.AIR);
-                }
-            }
-            case "gigante" -> {
-                showDonorTitle(player, safeDonor, "¡Modo Gigante (20s)!");
-                if (!tryPehkuiScale(player, "2.5")) {
-                    player.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, 20 * 20, 1));
-                    player.addStatusEffect(new StatusEffectInstance(StatusEffects.JUMP_BOOST, 20 * 20, 1));
-                }
-            }
-            case "enano", "pequeno", "chiquito" -> {
-                showDonorTitle(player, safeDonor, "¡Modo Diminuto (20s)!");
-                if (!tryPehkuiScale(player, "0.4")) {
-                    player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 20 * 20, 2));
-                }
-            }
-            case "tamano_normal", "normal" -> {
-                showDonorTitle(player, safeDonor, "Tamaño Normal");
-                tryPehkuiScale(player, "1");
-            }
-            default -> {
-                // Allow spawning ANY modded entity directly by passing "modid:entity_name" as action!
-                if (tipo.contains(":")) {
-                    if (trySpawnModdedEntity(player, safeDonor, tipo)) {
-                        showDonorTitle(player, safeDonor, "Invoco " + tipo);
-                        return;
-                    }
-                }
-                showDonorTitle(player, safeDonor, "Envio un regalo (" + rawType + ")");
-            }
+        // 2. Dynamic fallback: allow summoning ANY vanilla or modded mob by ID or "invocar_<mob>"
+        String mobQuery = tipo.startsWith("invocar_") ? tipo.substring("invocar_".length()) : tipo;
+        if (summonAnyEntity(mobQuery, player, safeDonor)) {
+            return;
         }
+
+        showDonorTitle(player, safeDonor, "Envio un regalo (" + rawType + ")");
     }
 
-    private static void runCustomAction(CustomActionsConfig.ActionDef action, ServerPlayerEntity player, String donor) {
+    public static boolean summonAnyEntity(String entityQuery, ServerPlayerEntity player, String donor) {
+        if (player == null || !isAllowedWorld(player) || entityQuery == null || entityQuery.isBlank()) {
+            return false;
+        }
+        String safeDonor = (donor == null || donor.isBlank()) ? "TikTok" : donor;
+        EntityType<?> resolved = resolveEntityType(entityQuery);
+        if (resolved == null) {
+            return false;
+        }
+        Identifier id = Registries.ENTITY_TYPE.getId(resolved);
+        String prettyName = formatEntityName(id.getPath());
+        showDonorTitle(player, safeDonor, "Invoco " + prettyName);
+        spawnMob(player, resolved, "§e§l" + safeDonor, 1, false);
+        return true;
+    }
+
+    private static EntityType<?> resolveEntityType(String query) {
+        String q = query.toLowerCase(Locale.ROOT).trim();
+        // Exact identifier (e.g. "minecraft:zombie" or "mutantmonsters:mutant_snow_golem")
+        Identifier direct = Identifier.tryParse(q);
+        if (direct != null) {
+            Optional<EntityType<?>> opt = Registries.ENTITY_TYPE.getOrEmpty(direct);
+            if (opt.isPresent()) return opt.get();
+        }
+        // Fallback: match by path across ALL installed mods (handles both "mutant_snow_golem" and "minecraft:mutant_snow_golem")
+        String pathOnly = direct != null ? direct.getPath() : q;
+        for (Identifier id : Registries.ENTITY_TYPE.getIds()) {
+            if (id.getPath().equalsIgnoreCase(pathOnly)) {
+                return Registries.ENTITY_TYPE.get(id);
+            }
+        }
+        return null;
+    }
+
+    private static String formatEntityName(String path) {
+        String[] words = path.replace('_', ' ').split(" ");
+        StringBuilder sb = new StringBuilder();
+        for (String w : words) {
+            if (w.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+        }
+        return sb.toString();
+    }
+
+    private static void runActionDef(CustomActionsConfig.ActionDef action, ServerPlayerEntity player, String donor) {
         String sub = (action.subtitle != null && !action.subtitle.isBlank()) ? action.subtitle : "Envio un regalo";
-        showDonorTitle(player, donor, sub.replace("%donor%", donor).replace("%player%", player.getEntityName()));
+        String parsedSub = sub.replace("%donor%", donor).replace("%player%", player.getEntityName());
+
+        // Avoid double-title for quitar_item_aleatorio which sets its own dynamic item-name title
+        boolean builtinHandlesTitle = "quitar_item_aleatorio".equalsIgnoreCase(action.builtin);
+        if (!builtinHandlesTitle) {
+            showDonorTitle(player, donor, parsedSub);
+        }
+
+        if (action.sound != null && !action.sound.isBlank()) {
+            playSoundById(player, action.sound, action.soundVolume > 0 ? action.soundVolume : 1.0f,
+                    action.soundPitch > 0 ? action.soundPitch : 1.0f);
+        }
 
         if (action.effect != null && !action.effect.isBlank()) {
             int ticks = Math.max(1, action.effectSeconds) * 20;
             String label = (action.effectLabel != null && !action.effectLabel.isBlank()) ? action.effectLabel : action.effect;
-            StreamNetworking.sendClientEffect(player, action.effect.toUpperCase(Locale.ROOT).trim(), ticks, donor, label);
+            String effectId = action.effect.toUpperCase(Locale.ROOT).trim();
+            StreamNetworking.sendClientEffect(player, effectId, ticks, donor, label);
+            if ("JUMPSCARE".equals(effectId)) {
+                playSound(player, SoundEvents.ENTITY_WARDEN_ROAR, 1.0f, 1.1f);
+                StreamNetworking.sendClientEffect(player, "CAMERA_SHAKE", Math.min(ticks, 50), donor, label);
+            }
+        }
+
+        if (action.builtin != null && !action.builtin.isBlank()) {
+            runBuiltin(action.builtin.toLowerCase(Locale.ROOT).trim(), player, donor);
         }
 
         MinecraftServer server = player.getServer();
@@ -405,9 +211,67 @@ public class StreamEvents {
         }
     }
 
-    private static void spawnNamedEvent(ServerPlayerEntity player, EntityType<?> type, String donor, String actionLabel) {
-        showDonorTitle(player, donor, actionLabel);
-        spawnMob(player, type, donor, 1, false);
+    private static void runBuiltin(String builtin, ServerPlayerEntity player, String donor) {
+        switch (builtin) {
+            case "rayo_visual" -> strikeLightning(player, true);
+            case "piso_tnt" -> floorTnt(player);
+            case "jaula_tnt" -> cageTnt(player);
+            case "caer_al_vacio" -> dropToVoid(player);
+            case "quitar_item_aleatorio" -> removeRandomItem(player, donor);
+            case "expulsar" -> {
+                player.addVelocity(0, 2.2, 0);
+                player.velocityModified = true;
+                playSound(player, SoundEvents.ENTITY_ENDER_DRAGON_FLAP, 1.2f, 0.8f);
+            }
+            case "reinicio" -> {
+                player.setHealth(player.getMaxHealth());
+                player.getHungerManager().setFoodLevel(20);
+                player.clearStatusEffects();
+            }
+            case "equipo" -> giveGear(player);
+            case "equipo_avanzado" -> giveAdvancedGear(player);
+            case "invasion_zombies" -> spawnMob(player, EntityType.ZOMBIE, donor, 10, false);
+            case "invasion_esqueletos" -> spawnMob(player, EntityType.SKELETON, donor, 10, false);
+            case "invasion_piglins" -> spawnMob(player, EntityType.PIGLIN, donor, 8, false);
+            case "invasion_ghast" -> spawnMob(player, EntityType.GHAST, donor, 4, false);
+            case "invasion_blaze" -> spawnMob(player, EntityType.BLAZE, donor, 6, false);
+            case "invasion_warden" -> spawnMob(player, EntityType.WARDEN, donor, 2, false);
+            case "nieve" -> spawnSnowBurst(player, 90);
+            case "fuegos_navidad" -> {
+                spawnChristmasFireworks(player, 4);
+                spawnSnowBurst(player, 100);
+            }
+            case "krampus" -> {
+                if (!trySpawnModdedEntity(player, donor, "christmas_bosses:krampus", "krampus:krampus", "bosses_of_mass_destruction:lich")) {
+                    spawnCustomChristmasBoss(player, "§4§l☠ KRAMPUS §7(" + donor + ")", EntityType.WITHER_SKELETON, Items.NETHERITE_AXE);
+                }
+            }
+            case "snow_king" -> {
+                spawnSnowBurst(player, 120);
+                if (!trySpawnModdedEntity(player, donor, "christmas_bosses:snow_king", "mutantmonsters:mutant_snow_golem", "mowziesmobs:frostmaw")) {
+                    spawnCustomChristmasBoss(player, "§b§l❄ REY DE HIELO §7(" + donor + ")", EntityType.STRAY, Items.DIAMOND_SWORD);
+                }
+            }
+            case "gingerbread" -> {
+                spawnChristmasFireworks(player, 2);
+                if (!trySpawnModdedEntity(player, donor, "christmas_bosses:gingerbread_giant", "christmas_bosses:jack_frost", "mutantmonsters:mutant_creeper")) {
+                    spawnCustomChristmasBoss(player, "§6§l☃ MONSTRUO NAVIDEÑO §7(" + donor + ")", EntityType.RAVAGER, Items.AIR);
+                }
+            }
+            case "gigante" -> {
+                if (!tryPehkuiScale(player, "2.5")) {
+                    player.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, 20 * 20, 1));
+                    player.addStatusEffect(new StatusEffectInstance(StatusEffects.JUMP_BOOST, 20 * 20, 1));
+                }
+            }
+            case "enano" -> {
+                if (!tryPehkuiScale(player, "0.4")) {
+                    player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 20 * 20, 2));
+                }
+            }
+            case "tamano_normal" -> tryPehkuiScale(player, "1");
+            default -> ZenithStreamMod.LOGGER.warn("Unknown builtin helper in zenithstream_actions.json: {}", builtin);
+        }
     }
 
     private static void spawnMob(ServerPlayerEntity player, EntityType<?> type, String customName, int count, boolean chargedCreeper) {
@@ -435,7 +299,6 @@ public class StreamEvents {
     }
 
     private static boolean trySpawnModdedEntity(ServerPlayerEntity player, String donor, String... entityIds) {
-        ServerWorld world = player.getServerWorld();
         for (String rawId : entityIds) {
             Identifier id = Identifier.tryParse(rawId);
             if (id == null) continue;
@@ -575,12 +438,7 @@ public class StreamEvents {
         showDonorTitle(player, donor, "Te quitó: " + itemName);
     }
 
-    private static void giveTotem(ServerPlayerEntity player, String donor, int count) {
-        giveItem(player, new ItemStack(Items.TOTEM_OF_UNDYING, count));
-    }
-
-    private static void giveGear(ServerPlayerEntity player, String donor) {
-        showDonorTitle(player, donor, "Envio Equipo de Diamante");
+    private static void giveGear(ServerPlayerEntity player) {
         ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
         sword.addEnchantment(Enchantments.SHARPNESS, 5);
         sword.addEnchantment(Enchantments.UNBREAKING, 3);
@@ -593,8 +451,7 @@ public class StreamEvents {
         equipIfEmpty(player, EquipmentSlot.FEET, Items.DIAMOND_BOOTS, 3);
     }
 
-    private static void giveAdvancedGear(ServerPlayerEntity player, String donor) {
-        showDonorTitle(player, donor, "Envio Equipo Avanzado");
+    private static void giveAdvancedGear(ServerPlayerEntity player) {
         ItemStack sword = new ItemStack(Items.NETHERITE_SWORD);
         sword.addEnchantment(Enchantments.SHARPNESS, 5);
         sword.addEnchantment(Enchantments.UNBREAKING, 5);
@@ -650,7 +507,7 @@ public class StreamEvents {
             fwTag.putByte("Flight", (byte) 1);
             NbtList explosions = new NbtList();
             NbtCompound exp = new NbtCompound();
-            exp.putByte("Type", (byte) (i % 2 == 0 ? 1 : 2)); // Large ball / Star
+            exp.putByte("Type", (byte) (i % 2 == 0 ? 1 : 2));
             exp.putIntArray("Colors", colors);
             exp.putBoolean("Flicker", true);
             exp.putBoolean("Trail", true);

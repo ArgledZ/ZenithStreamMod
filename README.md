@@ -36,11 +36,14 @@ Conecta tus paneles web, alertas o integraciones de TikTok/Twitch/Kick directame
 - **Invocación inteligente de jefes** (`krampus`, `snow_king`, `gingerbread` o cualquier `modid:entidad`) — Invoca mobs de mods instalados o jefes navideños personalizados.
 - **HUD de Stream** — Muestra tu contador de tótems en vivo, banner del último donador y temporizador de efectos activos. Activa/oculta con `/zshud`.
 
-#### 4. Comandos y acciones editables en vivo (`config/zenithstream_actions.json`)
-- `/ste <accion> [jugador] [donador]` y `/sterandom <accion> <donador>`
+#### 4. Comandos y todas las acciones editables en vivo (`config/zenithstream_actions.json`)
+- `/zs <accion> [jugador] [donador]` y `/zsrandom <accion> <donador>` *(con autocompletado TAB; `/ste` y `/sterandom` siguen activos como alias)*
+- `/zs invocar <entidad> [jugador] [donador]` — Invoca **cualquier mob vanilla o de cualquier mod instalado** (ej. `/zs invocar mutantmonsters:mutant_snow_golem Argled Juan`) con autocompletado TAB.
 - `/zsreload` — Recarga en vivo `config/zenithstream.json` y `config/zenithstream_actions.json` sin reiniciar el servidor.
+- `/zslist` — Muestra en el chat todas las acciones cargadas desde `zenithstream_actions.json`.
 - `/zseffect <jugador> <efecto> <segundos> [donador]` — Dispara cualquier efecto de cliente con duración personalizada.
 - Plantillas listas: `/zs_likes`, `/zs_siguio`, `/zs_compartio`, `/zs_superfans`, `/zs_sub`, `/zs_miembro`, `/zs_kicks`, `/zs_bits`, `/zs_regalo`, `/zs_regalo_capibara`, `/zs_regalo_rosa` (y sus versiones `*_random`).
+- **Todas las acciones vienen expuestas y editables en `config/zenithstream_actions.json`** (incluyendo `aliases`, `subtitle`, `sound`, `effect`, `effectSeconds`, `commands`).
 
 ```json
 {
@@ -93,10 +96,12 @@ Connect your existing stream overlays, TikFinity setups, or web dashboards direc
 - **Stream HUD** — Displays live totem count, donor toast banners, and active chaos timers. Toggle anytime on the client with `/zshud`.
 
 #### 4. Live Custom Actions (`config/zenithstream_actions.json`) & Commands
-- `/ste <action> [player] [donor]` & `/sterandom <action> <donor>`
+- `/zs <action> [player] [donor]` & `/zsrandom <action> <donor>` *(with TAB completion; `/ste` and `/sterandom` remain supported as aliases)*
+- `/zs invocar <entity> [player] [donor]` — Summons **any vanilla or modded entity** (with TAB completion across all installed mods).
 - `/zsreload` — Live-reloads `config/zenithstream.json` and `config/zenithstream_actions.json` without restarting.
+- `/zslist` — Lists all active actions loaded from `zenithstream_actions.json`.
 - `/zseffect <player> <effect> <seconds> [donor]` — Triggers any client effect directly (`INVERT_CONTROLS`, `NO_JUMP`, `UPSIDE_DOWN`, `CAMERA_SHAKE`, `FROST_OVERLAY`, `JUMPSCARE`).
-- Supports placeholders `%player%`, `%donor%`, `%x%`, `%y%`, `%z%`, `%world%`.
+- **Every default action is generated in `config/zenithstream_actions.json`** so streamers can inspect, customize, add, or remove any action using `%player%`, `%donor%`, `%x%`, `%y%`, `%z%`, `%world%`.
 
 ### Configuration (`config/zenithstream.json`)
 ```json
